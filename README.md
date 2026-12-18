@@ -1,0 +1,38 @@
+# BMS Analyzer Pro — Android source project
+
+Version inicial 1.0.0 · Kotlin + Jetpack Compose · Android 10 (API 29) o superior.
+
+## Funciones implementadas
+- Importación CSV local mediante Android Storage Access Framework.
+- Detección automática de separador (coma, punto y coma, tabulador o barra vertical).
+- Reconocimiento de alias en español e inglés para 12 campos BMS.
+- Dashboard de voltaje, corriente, potencia, SOC, temperatura y delta de celdas.
+- Gráfica temporal seleccionable para cinco magnitudes.
+- Resumen de celdas mínimo/máximo/desequilibrio.
+- Diagnóstico de códigos observados y diccionario editable local por código/fabricante.
+- Explorador con búsqueda y ordenación básica por voltaje.
+- Exportación de informe PDF mediante el selector de documentos de Android.
+- Selector de tema claro/oscuro.
+- No solicita permisos de Internet ni contiene llamadas de red.
+
+## Abrir y compilar
+1. Abrir esta carpeta en Android Studio (Hedgehog o posterior recomendado).
+2. Usar JDK 17.
+3. Permitir que Gradle resuelva dependencias de compilación desde los repositorios configurados.
+4. Build > Build Bundle(s) / APK(s) > Build APK(s).
+5. El APK de depuración quedará en `app/build/outputs/apk/debug/app-debug.apk`.
+
+La app no requiere Internet durante su ejecución. Android Studio sí necesita acceso a los repositorios la primera vez para descargar Gradle y dependencias.
+
+## CSV de referencia
+`sample_data/batmon-20261217-1232.csv` es el archivo de prueba aportado para este proyecto.
+
+## Límites conocidos de esta versión
+- El CSV de referencia solo aporta voltaje mínimo/máximo de celda y delta; no contiene voltaje por celda individual.
+- Los valores de `error_bits` se muestran como códigos desconocidos hasta que el usuario añada una definición verificada al diccionario. No se inventan interpretaciones.
+- Los límites eléctricos no se presuponen: deben configurarse según química, modelo y especificación del fabricante.
+- El historial persistente entre sesiones, comparación de baterías, filtros avanzados y edición de perfiles/umbrales están previstos para una siguiente iteración; esta base inicial no los presenta como terminados.
+- El reconocimiento automático usa alias de encabezados conocidos. Si un CSV tiene nombres totalmente distintos, habrá que ampliar el mapeo o añadir un asistente de asignación de columnas.
+
+## Privacidad
+Todos los datos se procesan en el dispositivo. No se declara permiso INTERNET.
