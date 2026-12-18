@@ -129,12 +129,13 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable private fun LineChart(values: List<Double>) {
+        val lineColor = MaterialTheme.colorScheme.primary
         Canvas(Modifier.fillMaxSize().padding(16.dp)) {
             if (values.size < 2) return@Canvas
             val lo = values.minOrNull() ?: 0.0; val hi = values.maxOrNull() ?: 1.0; val range = (hi - lo).takeIf { it > 0 } ?: 1.0
             repeat(4) { i -> val y = size.height * i / 3f; drawLine(Color.Gray.copy(alpha=.25f), Offset(0f,y), Offset(size.width,y), 1f) }
             val path = Path(); values.forEachIndexed { i, v -> val x = size.width * i / (values.size - 1).toFloat(); val y = size.height - ((v-lo)/range).toFloat()*size.height; if (i == 0) path.moveTo(x,y) else path.lineTo(x,y) }
-            drawPath(path, MaterialTheme.colorScheme.primary, style = androidx.compose.ui.graphics.drawscope.Stroke(width=2.5f))
+            drawPath(path, lineColor, style = androidx.compose.ui.graphics.drawscope.Stroke(width=2.5f))
         }
     }
 
