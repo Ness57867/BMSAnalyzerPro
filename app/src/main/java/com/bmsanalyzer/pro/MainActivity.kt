@@ -10,7 +10,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -26,9 +32,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,6 +44,7 @@ class MainActivity : ComponentActivity() {
     private var sourceName by mutableStateOf("Sin archivo cargado")
     private var light by mutableStateOf(false)
     private lateinit var dictionary: ErrorDictionary
+    private val tabs = listOf("Dashboard", "Gráficos", "Celdas", "Diagnóstico", "Explorador", "Diccionario")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -71,18 +76,35 @@ class MainActivity : ComponentActivity() {
                     IconButton(onClick = { light = !light }) { Icon(Icons.Default.Contrast, "Cambiar tema") }
                     IconButton(onClick = { csvPicker.launch(arrayOf("text/*", "application/vnd.ms-excel", "application/octet-stream")) }) { Icon(Icons.Default.FileOpen, "Importar CSV") }
                 }) },
-                bottomBar = { NavigationBar { listOf("Dashboard", "Gráficos", "Celdas", "Diagnóstico", "Explorador", "Diccionario").forEach { name -> NavigationBarItem(selected = tab == name, onClick = { tab = name }, icon = { Icon(when(name) { "Dashboard" -> Icons.Default.Dashboard; "Gráficos" -> Icons.Default.ShowChart; "Celdas" -> Icons.Default.BatteryChargingFull; "Diagnóstico" -> Icons.Default.HealthAndSafety; "Explorador" -> Icons.Default.TableRows; else -> Icons.Default.MenuBook }, null) }, label = { Text(name, fontSize = 9.sp) }) } } }
+                bottomBar = { NavigationBar { tabs.forEach { name -> NavigationBarItem(selected = tab == name, onClick = { tab = name }, icon = { Icon(when(name) { "Dashboard" -> Icons.Default.Dashboard; "Gráficos" -> Icons.Default.ShowChart; "Celdas" -> Icons.Default.BatteryChargingFull; "Diagnóstico" -> Icons.Default.HealthAndSafety; "Explorador" -> Icons.Default.TableRows; else -> Icons.Default.MenuBook }, null) }, label = { Text(name, fontSize = 9.sp) }) } } }
             ) { padding ->
                 Column(Modifier.padding(padding).fillMaxSize()) {
                     if (errorText.isNotBlank()) Text(errorText, Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer).padding(8.dp), color = MaterialTheme.colorScheme.onErrorContainer, fontSize = 12.sp)
                     if (imported.isEmpty()) EmptyState(onImport = { csvPicker.launch(arrayOf("text/*", "application/vnd.ms-excel", "application/octet-stream")) })
-                    else when(tab) {
-                        "Dashboard" -> Dashboard(imported, onPdf = { pdfPicker.launch("BMS_Analyzer_Report.pdf") })
-                        "Gráficos" -> Charts(imported)
-                        "Celdas" -> Cells(imported)
-                        "Diagnóstico" -> Diagnostics(imported, dictionary)
-                        "Explorador" -> Explorer(imported)
-                        else -> DictionaryScreen(dictionary)
+                    else AnimatedContent(
+                        targetState = tab,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        transitionSpec = {
+                            // Desliza hacia la izquierda al avanzar de pestaña y hacia la derecha al retroceder
+                            val forward = tabs.indexOf(targetState) > tabs.indexOf(initialState)
+                            if (forward) {
+                                (slideInHorizontally(animationSpec = tween(320)) { it / 5 } + fadeIn(tween(320))) togetherWith
+                                    (slideOutHorizontally(animationSpec = tween(320)) { -it / 5 } + fadeOut(tween(200)))
+                            } else {
+                                (slideInHorizontally(animationSpec = tween(320)) { -it / 5 } + fadeIn(tween(320))) togetherWith
+                                    (slideOutHorizontally(animationSpec = tween(320)) { it / 5 } + fadeOut(tween(200)))
+                            }
+                        },
+                        label = "tabTransition"
+                    ) { current ->
+                        when (current) {
+                            "Dashboard" -> Dashboard(imported, onPdf = { pdfPicker.launch("BMS_Analyzer_Report.pdf") })
+                            "Gráficos" -> Charts(imported)
+                            "Celdas" -> Cells(imported)
+                            "Diagnóstico" -> Diagnostics(imported, dictionary)
+                            "Explorador" -> Explorer(imported)
+                            else -> DictionaryScreen(dictionary)
+                        }
                     }
                 }
             }
@@ -118,24 +140,29 @@ class MainActivity : ComponentActivity() {
     @Composable private fun Charts(rows: List<BmsRecord>) {
         var selected by remember { mutableStateOf("Voltaje") }
         val options = listOf("Voltaje", "Corriente", "Potencia", "SOC", "Temperatura")
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
+        val unit = when (selected) { "Voltaje" -> "V"; "Corriente" -> "A"; "Potencia" -> "W"; "SOC" -> "%"; else -> "°C" }
+        val values = rows.map { r -> when (selected) { "Voltaje" -> r.voltageV; "Corriente" -> r.currentA; "Potencia" -> r.powerW; "SOC" -> r.socPct; else -> r.maxTempC } }
+        val numbers = values.filterNotNull()
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Evolución temporal", fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { options.forEach { FilterChip(selected == it, { selected = it }, label = { Text(it) }) } }
-            val values = rows.mapNotNull { when(selected) { "Voltaje" -> it.voltageV; "Corriente" -> it.currentA; "Potencia" -> it.powerW; "SOC" -> it.socPct; else -> it.maxTempC } }
-            Text("${values.size} puntos · mínimo ${values.minOrNull()?.let(::fmt) ?: "—"} · máximo ${values.maxOrNull()?.let(::fmt) ?: "—"}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Card(Modifier.fillMaxWidth().height(260.dp)) { LineChart(values) }
-            Text("La gráfica representa las muestras en orden temporal. El eje horizontal corresponde al orden de los registros.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-
-    @Composable private fun LineChart(values: List<Double>) {
-        val lineColor = MaterialTheme.colorScheme.primary
-        Canvas(Modifier.fillMaxSize().padding(16.dp)) {
-            if (values.size < 2) return@Canvas
-            val lo = values.minOrNull() ?: 0.0; val hi = values.maxOrNull() ?: 1.0; val range = (hi - lo).takeIf { it > 0 } ?: 1.0
-            repeat(4) { i -> val y = size.height * i / 3f; drawLine(Color.Gray.copy(alpha=.25f), Offset(0f,y), Offset(size.width,y), 1f) }
-            val path = Path(); values.forEachIndexed { i, v -> val x = size.width * i / (values.size - 1).toFloat(); val y = size.height - ((v-lo)/range).toFloat()*size.height; if (i == 0) path.moveTo(x,y) else path.lineTo(x,y) }
-            drawPath(path, lineColor, style = androidx.compose.ui.graphics.drawscope.Stroke(width=2.5f))
+            Text("${numbers.size} puntos · mínimo ${numbers.minOrNull()?.let(::fmt) ?: "—"} $unit · máximo ${numbers.maxOrNull()?.let(::fmt) ?: "—"} $unit", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            InteractiveChart(
+                timestamps = rows.map { it.time },
+                series = listOf(ChartSeries(selected, unit, MaterialTheme.colorScheme.primary, values)),
+                yTitle = "$selected ($unit)",
+                modifier = Modifier.fillMaxWidth(),
+                details = { i ->
+                    val r = rows[i]
+                    listOf(
+                        "Voltaje ${formatValue(r.voltageV)} V · Corriente ${formatValue(r.currentA)} A",
+                        "Potencia ${formatValue(r.powerW)} W · SOC ${formatValue(r.socPct)} %",
+                        "Temperatura ${formatValue(r.maxTempC)} °C · Desequilibrio ${formatValue(r.cellDeltaMv)} mV",
+                        "Ciclos: ${r.cycles ?: "—"} · Código: ${r.errorBits.ifBlank { "—" }}"
+                    )
+                }
+            )
+            Text("Toca un punto o desliza el dedo sobre la gráfica para ver su resumen. Eje vertical: $selected en $unit. Eje horizontal: fecha y hora de cada muestra.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 
@@ -145,6 +172,19 @@ class MainActivity : ComponentActivity() {
             item { Text("Análisis de celdas", fontSize = 20.sp, fontWeight = FontWeight.Bold) }
             item { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Metric("Mínima", min.minOrNull(), "V", Modifier.weight(1f)); Metric("Máxima", max.maxOrNull(), "V", Modifier.weight(1f)) } }
             item { Metric("Mayor desequilibrio", delta.maxOrNull(), "mV", Modifier.fillMaxWidth()) }
+            item { Text("Resumen de celdas en el tiempo", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+            item {
+                InteractiveChart(
+                    timestamps = rows.map { it.time },
+                    series = listOf(
+                        ChartSeries("Celda mínima", "V", MaterialTheme.colorScheme.primary, rows.map { it.minCellV }),
+                        ChartSeries("Celda máxima", "V", MaterialTheme.colorScheme.secondary, rows.map { it.maxCellV })
+                    ),
+                    yTitle = "Voltaje de celda (V)",
+                    modifier = Modifier.fillMaxWidth(),
+                    details = { i -> listOf("Desequilibrio de celdas: ${formatValue(rows[i].cellDeltaMv)} mV") }
+                )
+            }
             item { Text("Este CSV solo contiene mínimo y máximo de celda, no el voltaje individual de cada celda. No es posible dibujar un mapa individual con este archivo.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp) }
         }
     }

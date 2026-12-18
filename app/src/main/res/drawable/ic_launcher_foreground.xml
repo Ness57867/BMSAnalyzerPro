@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Cuerpo de la batería -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF69D7B0"
+        android:strokeWidth="4"
+        android:strokeLineJoin="round"
+        android:pathData="M32,38 H72 A4,4 0 0 1 76,42 V68 A4,4 0 0 1 72,72 H32 A4,4 0 0 1 28,68 V42 A4,4 0 0 1 32,38 Z" />
+    <!-- Borne positivo -->
+    <path
+        android:fillColor="#FF69D7B0"
+        android:pathData="M78,50 H82 A2,2 0 0 1 84,52 V58 A2,2 0 0 1 82,60 H78 Z" />
+    <!-- Curva de análisis -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF82B8FF"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M36,64 L45,55 L52,60 L61,47 L70,52" />
+</vector>

@@ -1,13 +1,16 @@
 # BMS Analyzer Pro — Android source project
 
-Version inicial 1.0.0 · Kotlin + Jetpack Compose · Android 10 (API 29) o superior.
+Versión 1.1.0 · Kotlin + Jetpack Compose · Android 10 (API 29) o superior.
 
 ## Funciones implementadas
 - Importación CSV local mediante Android Storage Access Framework.
 - Detección automática de separador (coma, punto y coma, tabulador o barra vertical).
 - Reconocimiento de alias en español e inglés para 12 campos BMS.
 - Dashboard de voltaje, corriente, potencia, SOC, temperatura y delta de celdas.
-- Gráfica temporal seleccionable para cinco magnitudes.
+- Gráfica temporal seleccionable para cinco magnitudes, con ejes rotulados con unidades (V, A, W, %, °C) y fecha/hora.
+- Gráficas interactivas: al tocar o deslizar sobre cualquier gráfica se muestra el resumen de ese punto en el tiempo.
+- Resumen de celdas en el tiempo (mínima y máxima) con la misma interacción.
+- Icono de aplicación y transiciones animadas entre apartados.
 - Resumen de celdas mínimo/máximo/desequilibrio.
 - Diagnóstico de códigos observados y diccionario editable local por código/fabricante.
 - Explorador con búsqueda y ordenación básica por voltaje.
