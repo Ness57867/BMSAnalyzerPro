@@ -18,6 +18,9 @@ class BitMaskStore(private val context: Context) {
     /** Inserta o reemplaza la máscara indicada (identificada por su valor). */
     fun save(entry: BitMaskEntry) = write(all().filterNot { it.mask == entry.mask } + entry)
 
+    fun replace(originalMask: Long, entry: BitMaskEntry) =
+        write(all().filterNot { it.mask == originalMask || it.mask == entry.mask } + entry)
+
     fun delete(mask: Long) = write(all().filterNot { it.mask == mask })
 
     /** Vuelve a la tabla original incluida en la app. */

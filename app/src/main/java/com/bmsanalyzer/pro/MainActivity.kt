@@ -241,7 +241,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable private fun ErrorCodesEditor(dict: ErrorDictionary, modifier: Modifier) {
-        var code by remember { mutableStateOf("") }; var title by remember { mutableStateOf("") }; var desc by remember { mutableStateOf("") }; var severity by remember { mutableStateOf("Advertencia") }; var recommendation by remember { mutableStateOf("") }; var manufacturer by remember { mutableStateOf("Universal") }; var saved by remember { mutableStateOf(dict.all()) }; var pendingDelete by remember { mutableStateOf<ErrorDefinition?>(null) }
+        var code by remember { mutableStateOf("") }; var title by remember { mutableStateOf("") }; var desc by remember { mutableStateOf("") }; var severity by remember { mutableStateOf("Advertencia") }; var recommendation by remember { mutableStateOf("") }; var manufacturer by remember { mutableStateOf("Universal") }; var saved by remember { mutableStateOf(dict.all()) }; var pendingDelete by remember { mutableStateOf<ErrorDefinition?>(null) }; var editing by remember { mutableStateOf<ErrorDefinition?>(null) }
         Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Códigos completos", fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text("Define el significado de códigos completos por fabricante. Los códigos desconocidos permanecen sin interpretar.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -256,10 +256,25 @@ class MainActivity : ComponentActivity() {
             saved.forEach { e ->
                 Card(Modifier.fillMaxWidth()) { Row(Modifier.padding(start = 10.dp, top = 4.dp, bottom = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Text("${e.code} · ${e.title}", fontWeight = FontWeight.Bold); Text("${e.manufacturer} · ${e.severity}", fontSize = 11.sp); Text(e.description); Text(e.recommendation, fontSize = 12.sp) }
-                    IconButton(onClick = { code = e.code; title = e.title; desc = e.description; severity = e.severity; recommendation = e.recommendation; manufacturer = e.manufacturer }) { Icon(Icons.Default.Edit, "Editar definición") }
+                    IconButton(onClick = { editing = e }) { Icon(Icons.Default.Edit, "Editar definición") }
                     IconButton(onClick = { pendingDelete = e }) { Icon(Icons.Default.Delete, "Eliminar definición") }
                 } }
             }
+        }
+        editing?.let { original ->
+            EditDialog(
+                title = "Editar definición",
+                labels = listOf("Código hexadecimal", "Nombre del error", "Descripción", "Gravedad", "Recomendación", "Fabricante / perfil"),
+                initial = listOf(original.code, original.title, original.description, original.severity, original.recommendation, original.manufacturer),
+                onDismiss = { editing = null },
+                onSave = { v ->
+                    if (v[0].isBlank() || v[1].isBlank()) "El código y el nombre son obligatorios."
+                    else {
+                        dict.replace(original.code, ErrorDefinition(v[0].trim(), v[1], v[2], v[3], v[4], v[5]))
+                        saved = dict.all(); editing = null; null
+                    }
+                }
+            )
         }
         pendingDelete?.let { e ->
             AlertDialog(
@@ -276,6 +291,7 @@ class MainActivity : ComponentActivity() {
         var entries by remember { mutableStateOf(store.all()) }
         var maskText by remember { mutableStateOf("") }; var kind by remember { mutableStateOf("Estado") }
         var meaning by remember { mutableStateOf("") }; var formError by remember { mutableStateOf("") }
+        var editing by remember { mutableStateOf<BitMaskEntry?>(null) }
         Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Tabla de máscaras de bits", fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text("Cada máscara se compara con los bits de error_bits. Los cambios se guardan en el dispositivo y se aplican al diagnóstico.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -299,11 +315,48 @@ class MainActivity : ComponentActivity() {
             entries.forEach { e ->
                 Card(Modifier.fillMaxWidth()) { Row(Modifier.padding(start = 10.dp, top = 4.dp, bottom = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Text("${BitMasks.format(e.mask)} · ${e.kind}", fontWeight = FontWeight.Bold, fontSize = 13.sp); Text(e.meaning, fontSize = 13.sp) }
-                    IconButton(onClick = { maskText = BitMasks.format(e.mask); kind = e.kind; meaning = e.meaning; formError = "" }) { Icon(Icons.Default.Edit, "Editar máscara") }
+                    IconButton(onClick = { editing = e }) { Icon(Icons.Default.Edit, "Editar máscara") }
                     IconButton(onClick = { store.delete(e.mask); entries = store.all() }) { Icon(Icons.Default.Delete, "Eliminar máscara") }
                 } }
             }
         }
+        editing?.let { original ->
+            EditDialog(
+                title = "Editar máscara",
+                labels = listOf("Máscara hexadecimal", "Tipo", "Significado"),
+                initial = listOf(BitMasks.format(original.mask), original.kind, original.meaning),
+                onDismiss = { editing = null },
+                onSave = { v ->
+                    val mask = BitMasks.parseValue(v[0])
+                    if (mask == null || mask == 0L) "La máscara debe ser hexadecimal y distinta de 0."
+                    else if (v[2].isBlank()) "Escribe el significado de la máscara."
+                    else {
+                        store.replace(original.mask, BitMaskEntry(mask, v[1].trim().ifBlank { "Otro" }, v[2].trim()))
+                        entries = store.all(); editing = null; null
+                    }
+                }
+            )
+        }
+    }
+
+    /** Ventana de edición. [onSave] devuelve un mensaje de error, o null si guardó. */
+    @Composable private fun EditDialog(title: String, labels: List<String>, initial: List<String>, onDismiss: () -> Unit, onSave: (List<String>) -> String?) {
+        var values by remember(initial) { mutableStateOf(initial) }
+        var error by remember(initial) { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(title) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+                    labels.forEachIndexed { i, label ->
+                        OutlinedTextField(values[i], { text -> values = values.toMutableList().also { it[i] = text } }, Modifier.fillMaxWidth(), label = { Text(label) })
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { error = onSave(values) }) { Text("Guardar") } },
+            dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+        )
     }
 
     private fun describeMasks(code: String): String {

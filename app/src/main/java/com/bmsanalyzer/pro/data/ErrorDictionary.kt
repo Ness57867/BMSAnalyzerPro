@@ -15,6 +15,8 @@ class ErrorDictionary(context: Context) {
     fun save(item: ErrorDefinition) {
         write(all().filterNot { it.code.equals(item.code, true) } + item)
     }
+    fun replace(originalCode: String, item: ErrorDefinition) =
+        write(all().filterNot { it.code.equals(originalCode, true) || it.code.equals(item.code, true) } + item)
     fun delete(code: String) = write(all().filterNot { it.code.equals(code, true) })
     private fun write(items: List<ErrorDefinition>) {
         val arr = JSONArray(); items.forEach { e -> arr.put(JSONObject().put("code", e.code.uppercase()).put("title", e.title).put("description", e.description).put("severity", e.severity).put("recommendation", e.recommendation).put("manufacturer", e.manufacturer)) }
