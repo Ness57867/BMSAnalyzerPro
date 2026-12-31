@@ -1,6 +1,6 @@
 # BMS Analyzer Pro — Android source project
 
-Version inicial 1.0.0 · Kotlin + Jetpack Compose · Android 10 (API 29) o superior.
+Versión 1.1.0 · Kotlin + Jetpack Compose · Android 10 (API 29) o superior.
 
 ## Funciones implementadas
 - Importación CSV local mediante Android Storage Access Framework.
