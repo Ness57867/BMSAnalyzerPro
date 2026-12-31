@@ -10,6 +10,7 @@ Version inicial 1.0.0 · Kotlin + Jetpack Compose · Android 10 (API 29) o super
 - Gráfica temporal seleccionable para cinco magnitudes.
 - Resumen de celdas mínimo/máximo/desequilibrio.
 - Diagnóstico de códigos observados y diccionario editable local por código/fabricante.
+- Tabla de 32 máscaras de bits (`error_bits`) editable en la app: se decodifican los bits activos de cada código y se listan los bits sin definición.
 - Explorador con búsqueda y ordenación básica por voltaje.
 - Exportación de informe PDF mediante el selector de documentos de Android.
 - Selector de tema claro/oscuro.
@@ -25,11 +26,19 @@ Version inicial 1.0.0 · Kotlin + Jetpack Compose · Android 10 (API 29) o super
 La app no requiere Internet durante su ejecución. Android Studio sí necesita acceso a los repositorios la primera vez para descargar Gradle y dependencias.
 
 ## CSV de referencia
-`sample_data/batmon-20261217-1232.csv` es el archivo de prueba aportado para este proyecto.
+- `sample_data/batmon-20261217-1232.csv`: archivo de prueba inicial.
+- `sample_data/batmon-20261230-2317.csv`: registro más largo (20.427 filas, mismas 12 columnas). Incluye los códigos `0x800000`, `0x800008`, `0x800800` y `0x801008`, además de los anteriores.
+
+## Tabla de máscaras de bits
+- Fuente: `docs/tabla_mascaras_bits.jpg`.
+- Valor inicial incluido en la app: `app/src/main/assets/bit_masks_default.csv` (columnas `mask,kind,meaning`).
+- En la app, pestaña Diccionario > Máscaras de bits: añadir, editar, eliminar o restaurar la tabla original. Los cambios se guardan en el dispositivo (`bit_masks.csv`).
+- Los valores de `error_bits` se leen en hexadecimal (`0x800080` o `800080`).
+- La columna `kind` (Protección, Advertencia, Estado, Fallo, Otro) es una clasificación orientativa que puede cambiarse.
 
 ## Límites conocidos de esta versión
 - El CSV de referencia solo aporta voltaje mínimo/máximo de celda y delta; no contiene voltaje por celda individual.
-- Los valores de `error_bits` se muestran como códigos desconocidos hasta que el usuario añada una definición verificada al diccionario. No se inventan interpretaciones.
+- Los valores de `error_bits` se decodifican bit a bit con la tabla de máscaras. Un bit sin definición se muestra como tal; no se inventan interpretaciones.
 - Los límites eléctricos no se presuponen: deben configurarse según química, modelo y especificación del fabricante.
 - El historial persistente entre sesiones, comparación de baterías, filtros avanzados y edición de perfiles/umbrales están previstos para una siguiente iteración; esta base inicial no los presenta como terminados.
 - El reconocimiento automático usa alias de encabezados conocidos. Si un CSV tiene nombres totalmente distintos, habrá que ampliar el mapeo o añadir un asistente de asignación de columnas.
