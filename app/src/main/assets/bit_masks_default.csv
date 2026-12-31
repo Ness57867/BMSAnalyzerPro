@@ -1,0 +1,33 @@
+mask,kind,meaning
+0x00000001,Protección,Charge overcurrent protection
+0x00000002,Protección,Charge over-temperature protection
+0x00000004,Protección,Charge under-temperature protection
+0x00000008,Protección,Cell overvoltage protection
+0x00000010,Protección,Pack overvoltage protection
+0x00000020,Fallo,AFE error
+0x00000040,Estado,Charging stopped
+0x00000080,Estado,Charge FET on
+0x00000100,Advertencia,Charge overcurrent warning
+0x00000200,Advertencia,Charge over-temperature warning
+0x00000400,Advertencia,Charge under-temperature warning
+0x00000800,Advertencia,Cell overvoltage warning
+0x00001000,Advertencia,Pack overvoltage warning
+0x00002000,Advertencia,Voltage-difference warning
+0x00004000,Advertencia,Voltage difference too large
+0x00008000,Estado,Heating
+0x00010000,Protección,Discharge overcurrent protection
+0x00020000,Protección,Discharge over-temperature protection
+0x00040000,Protección,Discharge under-temperature protection
+0x00080000,Protección,Cell undervoltage protection
+0x00100000,Protección,Short-circuit protection
+0x00200000,Protección,Pack undervoltage protection
+0x00400000,Estado,Discharging stopped
+0x00800000,Estado,Discharge FET on
+0x01000000,Advertencia,Discharge overcurrent warning
+0x02000000,Advertencia,Discharge over-temperature warning
+0x04000000,Advertencia,Discharge low-temperature warning
+0x08000000,Advertencia,Cell undervoltage warning
+0x10000000,Advertencia,Pack undervoltage warning
+0x20000000,Advertencia,MOS over-temperature warning
+0x40000000,Protección,MOS over-temperature protection
+0x80000000,Estado,Pre-discharge FET on

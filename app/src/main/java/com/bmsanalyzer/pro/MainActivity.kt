@@ -44,11 +44,13 @@ class MainActivity : ComponentActivity() {
     private var sourceName by mutableStateOf("Sin archivo cargado")
     private var light by mutableStateOf(false)
     private lateinit var dictionary: ErrorDictionary
+    private lateinit var masks: BitMaskStore
     private val tabs = listOf("Dashboard", "Gráficos", "Celdas", "Diagnóstico", "Explorador", "Diccionario")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         dictionary = ErrorDictionary(this)
+        masks = BitMaskStore(this)
         setContent { BmsApp() }
     }
 
@@ -101,9 +103,9 @@ class MainActivity : ComponentActivity() {
                             "Dashboard" -> Dashboard(imported, onPdf = { pdfPicker.launch("BMS_Analyzer_Report.pdf") })
                             "Gráficos" -> Charts(imported)
                             "Celdas" -> Cells(imported)
-                            "Diagnóstico" -> Diagnostics(imported, dictionary)
+                            "Diagnóstico" -> Diagnostics(imported, dictionary, masks)
                             "Explorador" -> Explorer(imported)
-                            else -> DictionaryScreen(dictionary)
+                            else -> DictionaryScreen(dictionary, masks)
                         }
                     }
                 }
@@ -189,14 +191,27 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    @Composable private fun Diagnostics(rows: List<BmsRecord>, dict: ErrorDictionary) {
+    @Composable private fun Diagnostics(rows: List<BmsRecord>, dict: ErrorDictionary, store: BitMaskStore) {
         val last = rows.last(); val unique = rows.map { it.errorBits }.filter { it.isNotBlank() }.groupingBy { it }.eachCount()
+        val table = store.all()
         LazyColumn(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item { Text("Diagnóstico", fontSize = 20.sp, fontWeight = FontWeight.Bold) }
             item { Text("Códigos observados", fontWeight = FontWeight.SemiBold) }
             items(unique.entries.toList()) { entry ->
                 val known = dict.lookup(entry.key)
-                Card { Column(Modifier.padding(12.dp)) { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(entry.key, fontWeight = FontWeight.Bold); Text("${entry.value} muestras", fontSize = 12.sp) }; Text(known?.title ?: "Código sin definición en el diccionario", color = if (known == null) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary); if (known != null) { Text(known.description); Text("Gravedad: ${known.severity}"); Text("Recomendación: ${known.recommendation}") } } }
+                val decoded = BitMasks.parseValue(entry.key)?.let { BitMasks.decode(it, table) }
+                Card { Column(Modifier.padding(12.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(entry.key, fontWeight = FontWeight.Bold); Text("${entry.value} muestras", fontSize = 12.sp) }
+                    Text(known?.title ?: "Código sin definición en el diccionario", color = if (known == null) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary)
+                    if (known != null) { Text(known.description); Text("Gravedad: ${known.severity}"); Text("Recomendación: ${known.recommendation}") }
+                    if (decoded == null) Text("Código no hexadecimal: no se puede decodificar.", fontSize = 12.sp)
+                    else {
+                        Text("Bits activos (tabla de máscaras)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        if (decoded.active.isEmpty()) Text("Ningún bit de la tabla está activo.", fontSize = 12.sp)
+                        decoded.active.forEach { Text("${BitMasks.format(it.mask)} · ${it.meaning} (${it.kind})", fontSize = 13.sp) }
+                        if (decoded.unknown.isNotEmpty()) Text("Bits sin definición: ${decoded.unknown.joinToString { BitMasks.format(it) }}", fontSize = 12.sp, color = MaterialTheme.colorScheme.tertiary)
+                    }
+                } }
             }
             item { Text("Tendencias y límites", fontWeight = FontWeight.SemiBold) }
             item { Text("Voltaje: ${fmt(rows.minOfNotNull { it.voltageV })}–${fmt(rows.maxOfNotNull { it.voltageV })} V\nSOC: ${fmt(rows.minOfNotNull { it.socPct })}–${fmt(rows.maxOfNotNull { it.socPct })} %\nTemperatura: ${fmt(rows.minOfNotNull { it.maxTempC })}–${fmt(rows.maxOfNotNull { it.maxTempC })} °C", fontSize = 13.sp) }
@@ -216,10 +231,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    @Composable private fun DictionaryScreen(dict: ErrorDictionary) {
-        var code by remember { mutableStateOf("") }; var title by remember { mutableStateOf("") }; var desc by remember { mutableStateOf("") }; var severity by remember { mutableStateOf("Advertencia") }; var recommendation by remember { mutableStateOf("") }; var manufacturer by remember { mutableStateOf("Universal") }; var refresh by remember { mutableIntStateOf(0) }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Diccionario de errores", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+    @Composable private fun DictionaryScreen(dict: ErrorDictionary, store: BitMaskStore) {
+        var section by remember { mutableStateOf("Máscaras de bits") }
+        Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("Máscaras de bits", "Códigos").forEach { name -> FilterChip(section == name, { section = name }, label = { Text(name) }) } }
+            if (section == "Códigos") ErrorCodesEditor(dict, Modifier.weight(1f))
+            else BitMaskEditor(store, Modifier.weight(1f))
+        }
+    }
+
+    @Composable private fun ErrorCodesEditor(dict: ErrorDictionary, modifier: Modifier) {
+        var code by remember { mutableStateOf("") }; var title by remember { mutableStateOf("") }; var desc by remember { mutableStateOf("") }; var severity by remember { mutableStateOf("Advertencia") }; var recommendation by remember { mutableStateOf("") }; var manufacturer by remember { mutableStateOf("Universal") }; var saved by remember { mutableStateOf(dict.all()) }; var pendingDelete by remember { mutableStateOf<ErrorDefinition?>(null) }
+        Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Códigos completos", fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text("Define el significado de códigos completos por fabricante. Los códigos desconocidos permanecen sin interpretar.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(code, { code = it }, Modifier.fillMaxWidth(), label = { Text("Código hexadecimal (ej. 0x800080)") })
             OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Nombre del error") })
@@ -227,10 +251,66 @@ class MainActivity : ComponentActivity() {
             OutlinedTextField(severity, { severity = it }, Modifier.fillMaxWidth(), label = { Text("Gravedad") })
             OutlinedTextField(recommendation, { recommendation = it }, Modifier.fillMaxWidth(), label = { Text("Recomendación") })
             OutlinedTextField(manufacturer, { manufacturer = it }, Modifier.fillMaxWidth(), label = { Text("Fabricante / perfil") })
-            Button(onClick = { if (code.isNotBlank() && title.isNotBlank()) { dict.save(ErrorDefinition(code, title, desc, severity, recommendation, manufacturer)); code=""; title=""; desc=""; recommendation=""; refresh++ } }, Modifier.fillMaxWidth()) { Text("Guardar definición") }
+            Button(onClick = { if (code.isNotBlank() && title.isNotBlank()) { dict.save(ErrorDefinition(code, title, desc, severity, recommendation, manufacturer)); code=""; title=""; desc=""; recommendation=""; saved = dict.all() } }, Modifier.fillMaxWidth()) { Text("Guardar definición") }
             Text("Definiciones guardadas", fontWeight = FontWeight.Bold)
-            key(refresh) { dict.all().forEach { e -> Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(10.dp)) { Text("${e.code} · ${e.title}", fontWeight = FontWeight.Bold); Text("${e.manufacturer} · ${e.severity}", fontSize = 11.sp); Text(e.description); Text(e.recommendation, fontSize = 12.sp) } } } }
+            saved.forEach { e ->
+                Card(Modifier.fillMaxWidth()) { Row(Modifier.padding(start = 10.dp, top = 4.dp, bottom = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text("${e.code} · ${e.title}", fontWeight = FontWeight.Bold); Text("${e.manufacturer} · ${e.severity}", fontSize = 11.sp); Text(e.description); Text(e.recommendation, fontSize = 12.sp) }
+                    IconButton(onClick = { code = e.code; title = e.title; desc = e.description; severity = e.severity; recommendation = e.recommendation; manufacturer = e.manufacturer }) { Icon(Icons.Default.Edit, "Editar definición") }
+                    IconButton(onClick = { pendingDelete = e }) { Icon(Icons.Default.Delete, "Eliminar definición") }
+                } }
+            }
         }
+        pendingDelete?.let { e ->
+            AlertDialog(
+                onDismissRequest = { pendingDelete = null },
+                title = { Text("Eliminar definición") },
+                text = { Text("¿Eliminar ${e.code} · ${e.title}? No se puede deshacer.") },
+                confirmButton = { TextButton(onClick = { dict.delete(e.code); saved = dict.all(); pendingDelete = null }) { Text("Eliminar") } },
+                dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancelar") } }
+            )
+        }
+    }
+
+    @Composable private fun BitMaskEditor(store: BitMaskStore, modifier: Modifier) {
+        var entries by remember { mutableStateOf(store.all()) }
+        var maskText by remember { mutableStateOf("") }; var kind by remember { mutableStateOf("Estado") }
+        var meaning by remember { mutableStateOf("") }; var formError by remember { mutableStateOf("") }
+        Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Tabla de máscaras de bits", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("Cada máscara se compara con los bits de error_bits. Los cambios se guardan en el dispositivo y se aplican al diagnóstico.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedTextField(maskText, { maskText = it }, Modifier.fillMaxWidth(), label = { Text("Máscara hexadecimal (ej. 0x00000080)") }, singleLine = true)
+            OutlinedTextField(kind, { kind = it }, Modifier.fillMaxWidth(), label = { Text("Tipo (Protección, Advertencia, Estado, Fallo, Otro)") }, singleLine = true)
+            OutlinedTextField(meaning, { meaning = it }, Modifier.fillMaxWidth(), label = { Text("Significado") })
+            if (formError.isNotBlank()) Text(formError, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+            Button(onClick = {
+                val mask = BitMasks.parseValue(maskText)
+                when {
+                    mask == null || mask == 0L -> formError = "La máscara debe ser hexadecimal y distinta de 0."
+                    meaning.isBlank() -> formError = "Escribe el significado de la máscara."
+                    else -> {
+                        store.save(BitMaskEntry(mask, kind.trim().ifBlank { "Otro" }, meaning.trim()))
+                        entries = store.all(); maskText = ""; meaning = ""; formError = ""
+                    }
+                }
+            }, Modifier.fillMaxWidth()) { Text("Guardar máscara") }
+            OutlinedButton(onClick = { store.restoreDefaults(); entries = store.all(); formError = "" }, Modifier.fillMaxWidth()) { Text("Restaurar tabla original") }
+            Text("${entries.size} máscaras definidas", fontWeight = FontWeight.Bold)
+            entries.forEach { e ->
+                Card(Modifier.fillMaxWidth()) { Row(Modifier.padding(start = 10.dp, top = 4.dp, bottom = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text("${BitMasks.format(e.mask)} · ${e.kind}", fontWeight = FontWeight.Bold, fontSize = 13.sp); Text(e.meaning, fontSize = 13.sp) }
+                    IconButton(onClick = { maskText = BitMasks.format(e.mask); kind = e.kind; meaning = e.meaning; formError = "" }) { Icon(Icons.Default.Edit, "Editar máscara") }
+                    IconButton(onClick = { store.delete(e.mask); entries = store.all() }) { Icon(Icons.Default.Delete, "Eliminar máscara") }
+                } }
+            }
+        }
+    }
+
+    private fun describeMasks(code: String): String {
+        val value = BitMasks.parseValue(code) ?: return "Formato no decodificable"
+        val decoded = BitMasks.decode(value, masks.all())
+        val parts = decoded.active.map { it.meaning } + decoded.unknown.map { "bit ${BitMasks.format(it)} sin definición" }
+        return parts.joinToString("; ").ifBlank { "Sin bits activos" }
     }
 
     private fun exportPdf(uri: Uri) {
@@ -249,7 +329,7 @@ class MainActivity : ComponentActivity() {
         line("Desequilibrio: ${fmt(rows.minOfNotNull { it.cellDeltaMv })} a ${fmt(rows.maxOfNotNull { it.cellDeltaMv })} mV")
         line("Temperatura: ${fmt(rows.minOfNotNull { it.maxTempC })} a ${fmt(rows.maxOfNotNull { it.maxTempC })} °C")
         y += 8; line("CODIGOS DE ERROR", true)
-        rows.map { it.errorBits }.filter { it.isNotBlank() }.groupingBy { it }.eachCount().forEach { (c,n) -> if (y < 790) line("$c: $n muestras · ${dictionary.lookup(c)?.title ?: "Sin definición"}") }
+        rows.map { it.errorBits }.filter { it.isNotBlank() }.groupingBy { it }.eachCount().forEach { (c,n) -> if (y < 790) line("$c: $n muestras · ${dictionary.lookup(c)?.title ?: describeMasks(c)}") }
         y += 8; line("Nota: resultados basados exclusivamente en los campos disponibles en el CSV.")
         doc.finishPage(page)
         contentResolver.openOutputStream(uri)?.use { doc.writeTo(it) }; doc.close()

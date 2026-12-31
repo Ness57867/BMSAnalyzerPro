@@ -13,7 +13,10 @@ class ErrorDictionary(context: Context) {
         return (0 until arr.length()).map { i -> arr.getJSONObject(i).let { ErrorDefinition(it.optString("code"), it.optString("title"), it.optString("description"), it.optString("severity", "Advertencia"), it.optString("recommendation"), it.optString("manufacturer", "Universal")) } }
     }
     fun save(item: ErrorDefinition) {
-        val items = all().filterNot { it.code.equals(item.code, true) }.toMutableList().apply { add(item) }
+        write(all().filterNot { it.code.equals(item.code, true) } + item)
+    }
+    fun delete(code: String) = write(all().filterNot { it.code.equals(code, true) })
+    private fun write(items: List<ErrorDefinition>) {
         val arr = JSONArray(); items.forEach { e -> arr.put(JSONObject().put("code", e.code.uppercase()).put("title", e.title).put("description", e.description).put("severity", e.severity).put("recommendation", e.recommendation).put("manufacturer", e.manufacturer)) }
         prefs.edit().putString("items", arr.toString()).apply()
     }
